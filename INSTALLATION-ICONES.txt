@@ -1,0 +1,21 @@
+BUREAU GÉNÉALOGIQUE — ICÔNES ANDROID
+25 décembre 2026
+
+1. Décompresser le ZIP.
+2. Téléverser à la racine du dépôt ikare63/bureau-genealogique les quatre
+   fichiers HTML, les quatre manifestes, le dossier icons/ et favicon.ico.
+   Les autres fichiers déjà présents sont conservés sans modification.
+3. Attendre la publication GitHub Pages.
+4. Sur la tablette, ouvrir chaque page dans Chrome :
+   https://ikare63.github.io/bureau-genealogique/
+   https://ikare63.github.io/bureau-genealogique/index2.html
+   https://ikare63.github.io/bureau-genealogique/index3.html
+   https://ikare63.github.io/bureau-genealogique/data.html (facultatif)
+5. Sur l'écran d'accueil, retirer l'ancien raccourci (sans effacer les données).
+   Dans Chrome, menu ⋮ > Ajouter à l'écran d'accueil / Installer l'application.
+   Refaire l'opération pour chaque page. Si l'ancienne icône persiste,
+   recharger la page et attendre l'actualisation des ressources du navigateur.
+
+Les URL et les bases locales existantes ne sont pas modifiées.
+Pas de modification du code métier, ni de cache hors-ligne ajouté.
+Ne jamais déposer les JSON familiaux dans ce dépôt public.
