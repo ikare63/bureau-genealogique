@@ -1,0 +1,29 @@
+CORRECTIF DU 25 DÉCEMBRE 2026 — BUREAU GÉNÉALOGIQUE
+
+Téléverser le contenu de ce ZIP à la racine du dépôt bureau-genealogique.
+Si les icônes de la version précédente sont déjà installées, remplacer
+uniquement index.html, index2.html, index3.html et data.html suffit.
+Ne pas effacer les données du navigateur ni modifier le dépôt privé data.
+
+SUR LA TABLETTE :
+1. Recharger Scriptoria après publication de GitHub Pages.
+2. Appuyer sur l'icône de synchronisation GitHub.
+3. Vérifier : propriétaire ikare63 ; dépôt data ; branche main ;
+   chemin scriptoria.json. Saisir le jeton à portée fine du dépôt privé
+   si l'application le demande.
+4. Appuyer sur « Récupérer depuis GitHub », vérifier le nombre d'actes
+   et confirmer. Ce bouton ne modifie jamais le dépôt distant.
+5. Procéder de même dans Arboris et Pistoria (arboris.json, pistoria.json).
+
+CORRECTIONS :
+- Scriptoria : fonction backupText rétablie ; copie textuelle locale
+  dans IndexedDB avant import, restauration GitHub, fusion ou import CSV.
+- Les trois applications : lecture des fichiers GitHub dépassant 1 Mo,
+  validation des données distantes et bouton de récupération seul.
+- Mes données : lecture des métadonnées des gros fichiers.
+- Avant remplacement de la sauvegarde GitHub, confirmation explicite.
+- Icônes Android et URL inchangées.
+
+La synchronisation porte sur les JSON, pas sur les PDF/images stockées
+séparément dans IndexedDB. Pour ces fichiers, utiliser l'export complet.
+Les jetons restent dans la session du navigateur.

@@ -1791,8 +1791,8 @@ function readGithubMeta(){try{return JSON.parse(localStorage.getItem(GITHUB_META
 function writeGithubMeta(patch){const next={...readGithubMeta(),...patch};localStorage.setItem(GITHUB_META_KEY,JSON.stringify(next));refreshGithubSyncStatus();return next}
 function todayISO(){return new Date().toISOString().slice(0,10)}
 function markGithubDirty(){const meta=readGithubMeta();writeGithubMeta({dirty:true,lastLocalChange:state.metadata?.updatedAt||now(),lastSyncDate:meta.lastSyncDate||''})}
-function getGithubToken(){return sessionStorage.getItem(GITHUB_TOKEN_SESSION_KEY)||''}
-function setGithubToken(token){if(token)sessionStorage.setItem(GITHUB_TOKEN_SESSION_KEY,token);else sessionStorage.removeItem(GITHUB_TOKEN_SESSION_KEY)}
+function getGithubToken(){return sessionStorage.getItem(GITHUB_TOKEN_SESSION_KEY)||sessionStorage.getItem('bureau-genealogique-github-token-v1')||sessionStorage.getItem('ecosystem-github-token-v1')||''}
+function setGithubToken(token){if(token){sessionStorage.setItem(GITHUB_TOKEN_SESSION_KEY,token);sessionStorage.setItem('bureau-genealogique-github-token-v1',token)}else{sessionStorage.removeItem(GITHUB_TOKEN_SESSION_KEY);sessionStorage.removeItem('bureau-genealogique-github-token-v1')}}
 function detectGithubContext(){
  const saved=readGithubMeta();
  const m=location.hostname.match(/^([^.]+)\.github\.io$/i);
@@ -1820,21 +1820,21 @@ function base64ToText(b64){
 }
 async function githubApi(url,options={}){
  const token=getGithubToken();if(!token)throw new Error('Aucun jeton GitHub fourni.');
- const headers=new Headers(options.headers||{});headers.set('Accept','application/vnd.github+json');headers.set('Authorization',`Bearer ${token}`);headers.set('X-GitHub-Api-Version','2022-11-28');
+ const headers=new Headers(options.headers||{});if(!headers.has('Accept'))headers.set('Accept','application/vnd.github+json');headers.set('Authorization',`Bearer ${token}`);headers.set('X-GitHub-Api-Version','2022-11-28');
  const res=await fetch(url,{...options,headers});
  if(res.status===401||res.status===403)throw new Error('Jeton GitHub refusé ou permission Contents insuffisante.');
  return res;
 }
 async function readGithubRepoDocument(cfg){
  const api=`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${cfg.path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(cfg.branch)}`;
- const metaRes=await githubApi(api);
+ const metaRes=await githubApi(api,{headers:{Accept:'application/vnd.github.object+json'}});
  if(metaRes.status===404)return{sha:'',doc:null};
  if(!metaRes.ok)throw new Error(`Lecture GitHub impossible (${metaRes.status}).`);
- const info=await metaRes.json();
+ const info=await metaRes.json();if(info.type!=='file'||!info.sha)throw new Error('Le chemin GitHub ne correspond pas à un fichier de sauvegarde.');
  let text='';
  if(info.content)text=base64ToText(info.content);
  else{
-  const rawRes=await githubApi(api,{headers:{Accept:'application/vnd.github.raw'}});
+  const rawRes=await githubApi(api,{headers:{Accept:'application/vnd.github.raw+json'}});
   if(!rawRes.ok)throw new Error(`Lecture de scriptoria.json impossible (${rawRes.status}).`);
   text=await rawRes.text();
  }
@@ -1845,13 +1845,17 @@ function extractScriptoriaStateFromRepo(doc){
  // Format courant : scriptoria.json contient directement l'état Scriptoria.
  if(doc&&Array.isArray(doc.records)&&Array.isArray(doc.people))return doc;
  // Compatibilité avec les essais précédents (data.json enveloppé).
- if(doc?.scriptoria&&Array.isArray(doc.scriptoria.records))return doc.scriptoria;
- if(doc?.data&&Array.isArray(doc.data.records))return doc.data;
+ if(doc?.scriptoria&&Array.isArray(doc.scriptoria.records)&&Array.isArray(doc.scriptoria.people))return doc.scriptoria;
+ if(doc?.data&&Array.isArray(doc.data.records)&&Array.isArray(doc.data.people))return doc.data;
  return null;
 }
 async function loadGithubState(remoteState,cfg,remoteSha=''){
- backupText();state=migrate(remoteState);const serialized=JSON.stringify(compactValueForStorage(state));await persistStateToIndexedDB(serialized);
- state.metadata=state.metadata||{};state.metadata.lastGithubSyncAt=now();
+ await backupText();
+ const previousState=state;
+ try{
+  state=migrate(remoteState);state.metadata=state.metadata||{};state.metadata.lastGithubSyncAt=now();
+  await persistStateToIndexedDB(JSON.stringify(compactValueForStorage(state)));
+ }catch(error){state=previousState;throw error;}
  writeGithubMeta({owner:cfg.owner,repo:cfg.repo,branch:cfg.branch,path:cfg.path,dirty:false,lastSyncAt:state.metadata.lastGithubSyncAt,lastSyncDate:todayISO(),lastRemoteSha:remoteSha});
  renderNav();renderMain();indicator('Restauré depuis GitHub');toast('La version GitHub de Scriptoria a été chargée.');refreshStorageInfo();return true;
 }
@@ -1861,6 +1865,13 @@ async function githubSyncCurrentState(options={}){
  if(!cfg.owner||!cfg.repo)throw new Error('Dépôt GitHub non renseigné.');
  const b=document.querySelector('.github-sync-btn');if(b)b.dataset.syncState='busy';
  const remote=await readGithubRepoDocument(cfg),remoteState=extractScriptoriaStateFromRepo(remote.doc);
+ if(remote.sha&&!remoteState)throw new Error('Le fichier distant n’est pas une sauvegarde Scriptoria valide. Aucune écriture effectuée.');
+ if(options.mode==='restore'){
+  if(!remoteState)throw new Error('Aucune sauvegarde Scriptoria trouvée sur GitHub.');
+  if(!(remoteState.records.length+remoteState.people.length+(remoteState.families?.length||0)))throw new Error('La sauvegarde distante est vide. Restauration annulée.');
+  if(!confirm(`Récupérer la sauvegarde GitHub sur cet appareil ?\n${remoteState.records.length} actes, ${remoteState.people.length} personnes.\nUne sauvegarde locale de l’état actuel sera créée. Le dépôt GitHub ne sera pas modifié.`)){refreshGithubSyncStatus();return false;}
+  return loadGithubState(remoteState,cfg,remote.sha);
+ }
  const localTime=stateFreshness(state),remoteTime=stateFreshness(remoteState||{});
  const localHasData=(state.records?.length||0)+(state.people?.length||0)+(state.families?.length||0)>0;
  const remoteHasData=!!remoteState&&((remoteState.records?.length||0)+(remoteState.people?.length||0)+(remoteState.families?.length||0)>0);
@@ -1869,6 +1880,7 @@ async function githubSyncCurrentState(options={}){
   if(confirm(msg))return loadGithubState(remoteState,cfg,remote.sha);
   refreshGithubSyncStatus();toast('Aucune version n’a été écrasée.');return false;
  }
+ if(remote.sha&&!confirm('Envoyer la copie de cet appareil vers GitHub et remplacer la sauvegarde distante ?')){refreshGithubSyncStatus();return false;}
  const syncAt=now(),payload=clone(state);payload.metadata=payload.metadata||{};payload.metadata.lastGithubSyncAt=syncAt;
  // Un dépôt "data", un fichier par application : Scriptoria écrit directement son état complet.
  const json=JSON.stringify(payload,null,2),content=await textToBase64(json);
@@ -1883,7 +1895,7 @@ async function githubSyncCurrentState(options={}){
 }
 function openGithubSyncModal(){
  const cfg=detectGithubContext(),hasToken=!!getGithubToken();
- openModal('Synchroniser avec GitHub',`<form id="githubSyncForm"><div class="github-sync-help">Scriptoria travaille dans IndexedDB et synchronise son état complet dans <code>ikare63/data/${esc(cfg.path)}</code>. Le dépôt <code>data</code> doit rester privé. Le jeton GitHub n’est conservé que pendant cette session du navigateur.</div><div class="form-grid"><div class="field"><label>Propriétaire</label><input name="owner" value="${esc(cfg.owner)}" required></div><div class="field"><label>Dépôt</label><input name="repo" value="${esc(cfg.repo)}" required></div><div class="field"><label>Branche</label><input name="branch" value="${esc(cfg.branch)}" required></div><div class="field"><label>Chemin du JSON</label><input name="path" value="${esc(cfg.path)}" required></div><div class="field wide"><label>Jeton GitHub à portée fine</label><input type="password" name="token" value="" ${hasToken?'placeholder="Jeton déjà chargé pour cette session"':'required placeholder="github_pat_…"'} autocomplete="off"><span class="help">Permission minimale : Contents — Read and write, uniquement pour ce dépôt.</span></div></div><div class="toolbar"><button class="primary" type="submit">Synchroniser maintenant</button><button type="button" data-close-modal>Annuler</button></div></form>`);
+ openModal('Synchroniser avec GitHub',`<form id="githubSyncForm"><div class="github-sync-help">Scriptoria travaille dans IndexedDB et synchronise son état complet dans <code>ikare63/data/${esc(cfg.path)}</code>. Le dépôt <code>data</code> doit rester privé. Le jeton GitHub n’est conservé que pendant cette session du navigateur.</div><div class="form-grid"><div class="field"><label>Propriétaire</label><input name="owner" value="${esc(cfg.owner)}" required></div><div class="field"><label>Dépôt</label><input name="repo" value="${esc(cfg.repo)}" required></div><div class="field"><label>Branche</label><input name="branch" value="${esc(cfg.branch)}" required></div><div class="field"><label>Chemin du JSON</label><input name="path" value="${esc(cfg.path)}" required></div><div class="field wide"><label>Jeton GitHub à portée fine</label><input type="password" name="token" value="" ${hasToken?'placeholder="Jeton déjà chargé pour cette session"':'required placeholder="github_pat_…"'} autocomplete="off"><span class="help">Permission minimale : Contents — Read and write, uniquement pour ce dépôt.</span></div></div><div class="toolbar"><button class="primary" type="submit" name="githubMode" value="restore">Récupérer depuis GitHub</button><button type="submit" name="githubMode" value="sync">Synchroniser maintenant</button><button type="button" data-close-modal>Annuler</button></div></form>`);
 }
 function saveState(immediate=false,dataChanged=true){
  indicator('Enregistrement en cours');clearTimeout(saveTimer);
@@ -5830,10 +5842,10 @@ function mergePreview(sourceId,targetId){
   ${conflicts.length?`<div class="table-wrap"><table><thead><tr><th>Champ</th><th>Fiche absorbée</th><th>Fiche conservée</th></tr></thead><tbody>${conflicts.map(c=>`<tr><th>${esc(c.label)}</th><td>${esc(c.a)}</td><td>${esc(c.b)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="notice success">Aucun conflit de valeur détecté.</div>'}
   <div class="toolbar"><button class="primary" data-action="execute-merge-person" data-source="${esc(sourceId)}" data-target="${esc(targetId)}">Confirmer la fusion</button><button type="button" data-close-modal>Annuler</button></div>`);
 }
-function executeMergePeople(sourceId,targetId){
+async function executeMergePeople(sourceId,targetId){
  if(sourceId===targetId)return;
  const s=byId(state.people,sourceId),t=byId(state.people,targetId);if(!s||!t)return;
- backupText();
+ await backupText();
  const conflicts=identityConflicts(s,t);
  for(const key of ['lastName','firstNames','usualName','nickname','sex','mainOccupation','otherOccupations','religion','signature','birthDate','birthPlace','baptismDate','baptismPlace','deathDate','deathPlace','burialDate','burialPlace','residence','confidence']){
   if(!t[key]&&s[key])t[key]=s[key];
@@ -6631,6 +6643,17 @@ async function idbBackupAll(){
 async function idbBackupDelete(id){
  if(!db)await initDB();
  return new Promise((resolve,reject)=>{const tx=db.transaction(BACKUP_STORE,'readwrite');tx.objectStore(BACKUP_STORE).delete(id);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)});
+}
+async function backupText(){
+ const payload=JSON.stringify(state),createdAt=now();
+ if(!db)await initDB();
+ await new Promise((resolve,reject)=>{
+  const tx=db.transaction(BACKUP_STORE,'readwrite'),store=tx.objectStore(BACKUP_STORE);
+  store.put({id:LATEST_BACKUP_ID,createdAt,payload});
+  store.put({id:'snapshot_'+createdAt+'_'+Math.random().toString(36).slice(2),createdAt,payload});
+  tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Sauvegarde locale annulée.'));
+ });
+ try{await pruneBackupSnapshots()}catch(error){console.warn('Nettoyage des sauvegardes locales',error)}
 }
 async function pruneBackupSnapshots(){
  const all=(await idbBackupAll()).filter(x=>safe(x.id).startsWith('snapshot_')).sort((a,b)=>safe(b.createdAt).localeCompare(safe(a.createdAt)));
@@ -7873,7 +7896,7 @@ async function importJSONFile(file){
  if(!incoming||!Array.isArray(incoming.records)||!Array.isArray(incoming.people))throw new Error('Structure de sauvegarde non reconnue');
  const hasFiles=Array.isArray(payload.files)&&payload.files.length;
  const exportDate=payload.export?.exportedAt||incoming.metadata?.lastJsonExportAt||incoming.metadata?.updatedAt||'inconnue',pdfCount=Array.isArray(payload.files)?payload.files.filter(f=>f.mimeType==='application/pdf').length:0;const summary=`Version : ${payload.export?.appVersion||incoming.metadata?.appVersion||incoming.version||'inconnue'}\nDate de l’export : ${exportDate}\nActes : ${incoming.records.length}\nIndividus : ${incoming.people.length}\nFamilles : ${incoming.families?.length||0}\nRegistres : ${incoming.registers?.length||0}\nImages/fichiers : ${hasFiles||0}\nPDF présents : ${pdfCount?'oui ('+pdfCount+')':'non'}\n\nRemplacer les données actuelles ?`;if(!confirm(summary))return;
- backupText();state=migrate(incoming);rebuildEntitiesFromExistingRecords();saveState(true);
+ await backupText();state=migrate(incoming);rebuildEntitiesFromExistingRecords();saveState(true);
  if(hasFiles){
   let i=0;for(const f of payload.files){indicator(`Import des fichiers ${++i}/${payload.files.length}`);try{await idbPut({id:f.id,blob:dataURLToBlob(f.blob),thumbnail:f.thumbnail?dataURLToBlob(f.thumbnail):null,fileName:f.fileName,mimeType:f.mimeType})}catch(e){console.error(e)}}
  }
@@ -7904,11 +7927,11 @@ async function prepareCSV(file){
  <div class="table-wrap"><table><thead><tr><th>Colonne CSV</th><th>Champ Scriptoria</th><th>Aperçu</th></tr></thead><tbody>${headers.map((h,i)=>`<tr><td>${esc(h)}</td><td><select name="map_${i}">${fields.map(f=>`<option value="${esc(f)}" ${norm(f)===norm(h)?'selected':''}>${esc(f||'Ignorer')}</option>`).join('')}</select></td><td>${esc(sample.map(r=>r[i]).filter(Boolean).slice(0,3).join(' · '))}</td></tr>`).join('')}</tbody></table></div>
  <div class="notice warn">Les lignes sans type, date ou commune seront signalées et ignorées.</div><div class="toolbar"><button class="primary" type="submit">Importer les lignes valides</button><button type="button" data-close-modal>Annuler</button></div></form>`);
 }
-function importMappedCSV(form){
+async function importMappedCSV(form){
  const rows=JSON.parse(document.getElementById('csvRaw').value),maps=rows[0].map((_,i)=>form.querySelector(`[name=map_${i}]`).value),valid=[],invalid=[];
  rows.slice(1).forEach((row,idx)=>{const o={};maps.forEach((m,i)=>{if(m)o[m]=row[i]||''});if(!o.type||!o.date||!o.commune)invalid.push(idx+2);else valid.push({...o,id:uid('record'),year:safe(o.date).slice(0,4),personIds:[],familyIds:[],relationIds:[],sourceIds:[],fields:{},createdAt:now(),updatedAt:now()})});
  if(!confirm(`${valid.length} ligne(s) valide(s), ${invalid.length} invalide(s). Importer les lignes valides ?`))return;
- backupText();state.records.push(...valid);markScriptoriaRecordChange(valid.length);saveState(true);closeModal();renderMain();toast(`${valid.length} acte(s) importé(s)`);
+ await backupText();state.records.push(...valid);markScriptoriaRecordChange(valid.length);saveState(true);closeModal();renderMain();toast(`${valid.length} acte(s) importé(s)`);
 }
 
 async function removeDemo(){
@@ -8128,7 +8151,7 @@ document.addEventListener('click',async e=>{
   if(action==='delete-person')simpleDelete('people',id,'cet individu');
   if(action==='merge-person')mergePersonStart(id);
   if(action==='preview-merge-person')mergePreview(a.dataset.source,a.dataset.target);
-  if(action==='execute-merge-person')executeMergePeople(a.dataset.source,a.dataset.target);
+  if(action==='execute-merge-person')await executeMergePeople(a.dataset.source,a.dataset.target);
   if(action==='detach-person-mention'){
    if(confirm('Créer une nouvelle fiche distincte à partir de cette seule mention ?'))detachMention(id,a.dataset.mentionKey);
   }
@@ -8372,7 +8395,10 @@ document.addEventListener('submit',async e=>{
   try{
    const fd=new FormData(f),token=safe(fd.get('token')).trim();if(token)setGithubToken(token);
    const config={owner:safe(fd.get('owner')).trim(),repo:safe(fd.get('repo')).trim(),branch:safe(fd.get('branch')).trim()||'main',path:safe(fd.get('path')).trim()||REPO_DATA_FILE};
-   writeGithubMeta(config);await githubSyncCurrentState({config});closeModal();
+   writeGithubMeta(config);
+   const mode=e.submitter?.value==='sync'?'sync':'restore';
+   const buttons=[...f.querySelectorAll('button[type="submit"]')];buttons.forEach(b=>b.disabled=true);
+   try{if(await githubSyncCurrentState({config,mode}))closeModal()}finally{buttons.forEach(b=>b.disabled=false)}
   }catch(err){console.error(err);const b=document.querySelector('.github-sync-btn');if(b)b.dataset.syncState='error';toast(`GitHub : ${err.message}`,5500)}
   return;
  }
@@ -8403,7 +8429,7 @@ document.addEventListener('submit',async e=>{
   if(f.id==='linkRecordFamily'){const o=formDataObject(f),r=byId(state.records,f.dataset.id);r.familyIds=[...new Set([...(r.familyIds||[]),o.familyId])];saveState(true);closeModal();renderMain();toast('Acte relié à la famille')}
   if(f.id==='jsonImportForm'){await importJSONFile(f.querySelector('[name=file]').files[0])}
   if(f.id==='csvImportForm'){await prepareCSV(f.querySelector('[name=file]').files[0])}
-  if(f.id==='csvMapForm')importMappedCSV(f);
+  if(f.id==='csvMapForm')await importMappedCSV(f);
  }catch(err){console.error(err);toast(`Erreur : ${err.message}`)}
 });
 document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});

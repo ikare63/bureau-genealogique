@@ -161,8 +161,8 @@ function headers(accept='application/vnd.github+json'){
     ...(token?{'Authorization':`Bearer ${token}`}:{})
   };
 }
-async function githubJson(url){
-  const response=await fetch(url,{headers:headers()});
+async function githubJson(url,accept='application/vnd.github+json'){
+  const response=await fetch(url,{headers:headers(accept)});
   if(response.status===401||response.status===403)throw new Error('token');
   if(!response.ok)throw new Error(`github-${response.status}`);
   return response.json();
@@ -171,7 +171,7 @@ async function loadFileInfo(item){
   const path=encodeURIComponent(item.file);
   const contentUrl=`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}?ref=${encodeURIComponent(BRANCH)}`;
   const commitsUrl=`https://api.github.com/repos/${OWNER}/${REPO}/commits?path=${encodeURIComponent(item.file)}&per_page=1`;
-  const [info,commits]=await Promise.all([githubJson(contentUrl),githubJson(commitsUrl)]);
+  const [info,commits]=await Promise.all([githubJson(contentUrl,'application/vnd.github.object+json'),githubJson(commitsUrl)]);
   return {size:info.size,sha:info.sha,updatedAt:commits?.[0]?.commit?.committer?.date||commits?.[0]?.commit?.author?.date||'',htmlUrl:info.html_url||''};
 }
 function render(){
