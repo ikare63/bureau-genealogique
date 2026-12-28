@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#135aa6">
+<meta name="description" content="Portail du Bureau généalogique : accès aux applications et aux projets de recherche.">
+<meta name="apple-mobile-web-app-title" content="Bureau généalogique">
+<title>Bureau généalogique — Portail</title>
+<link rel="icon" type="image/png" href="./icons/portail/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/portail/icon-192.png">
+<link rel="manifest" href="./manifest-portail.webmanifest">
+<style>
+:root{
+ color-scheme:light;--bg:#f4f4f2;--paper:#fff;--ink:#17191d;--muted:#525861;--line:#202328;
+ --divider:#d3d5d9;--brand:#135aa6;--brand-tint:#dcecff;--brand-ink:#fff;
+ font:16px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);min-height:100vh}
+a{color:inherit;text-decoration:none}
+a:focus-visible{outline:3px solid #1c80e6;outline-offset:4px}
+.header{background:var(--paper);border-top:5px solid var(--brand);border-bottom:2px solid var(--line)}
+.header-inner,main{max-width:1232px;margin:0 auto;padding-inline:30px}
+.header-inner{display:flex;align-items:center;gap:15px;min-height:100px;padding-block:18px}
+.brand-icon{display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(2,1fr);gap:4px;width:50px;height:50px;flex:none;padding:7px;border:2px solid var(--line);background:var(--brand);box-shadow:3px 3px 0 var(--line)}
+.brand-icon span{background:white}
+.brand-icon span:nth-child(2){background:#b4d7ff}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(1.7rem,3.8vw,2.7rem);font-weight:850;letter-spacing:-.05em;line-height:1.04}
+.header p{color:var(--muted);font-size:.88rem;margin-top:5px}
+main{padding-top:27px;padding-bottom:max(30px,env(safe-area-inset-bottom))}
+section+section{margin-top:27px}
+h2{font-size:1.13rem;letter-spacing:-.015em;font-weight:800;display:flex;align-items:center;gap:14px;margin-bottom:12px}
+h2::after{content:"";height:1px;background:var(--divider);flex:1}
+.apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
+.app{min-width:0;min-height:160px;display:flex;flex-direction:column;gap:17px;padding:15px 16px 16px;background:var(--paper);border:1.5px solid var(--line);border-top:4px solid var(--accent);box-shadow:3px 3px 0 var(--tint);transition:transform .12s,box-shadow .12s,background .12s}
+.app-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.app-icon{display:grid;place-items:center;flex:none;width:50px;height:50px;border:1px solid var(--line);background:var(--tint);overflow:hidden}
+.app-icon img{width:100%;height:100%;object-fit:contain;display:block}
+.monogram{font-size:1.65rem;line-height:1;font-weight:900;color:white;background:var(--accent);width:100%;height:100%;display:grid;place-items:center}
+.arrow{color:var(--accent);font-size:1.35rem;font-weight:800;line-height:1;align-self:start}
+.app-body{margin-top:auto;min-width:0}
+.app h3{font-size:1.3rem;letter-spacing:-.04em;font-weight:850;line-height:1.15;overflow-wrap:anywhere}
+.app p{font-size:.86rem;color:var(--muted);margin-top:6px;line-height:1.35;max-width:27ch}
+.accesses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.access{display:flex;align-items:center;gap:12px;background:var(--paper);border:1.5px solid var(--line);padding:11px 14px;min-width:0;min-height:76px;box-shadow:3px 3px 0 var(--brand-tint)}
+.access .app-icon{width:40px;height:40px;flex:0 0 40px}
+.access .monogram{background:#465467;font-size:.72rem;letter-spacing:-.04em}
+.access h3{font-size:1rem;font-weight:800;line-height:1.2}
+.access p{font-size:.8rem;color:var(--muted);margin-top:4px;line-height:1.25}
+.access .arrow{margin-left:auto;color:var(--brand);align-self:center}
+@media (hover:hover) and (pointer:fine){
+ .app:hover{background:var(--tint);transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--accent)}
+ .access:hover{background:var(--brand-tint);box-shadow:3px 3px 0 var(--brand)}
+}
+.app:active,.access:active{transform:translate(1px,1px);box-shadow:none}
+@media(max-width:900px){.apps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:570px){
+ .header-inner,main{padding-inline:16px}
+ .header-inner{min-height:82px;padding-block:14px;gap:11px}
+ .brand-icon{width:42px;height:42px;padding:6px;gap:3px}
+ .header p{font-size:.78rem}
+ main{padding-top:20px}
+ section+section{margin-top:23px}
+ h2{font-size:1rem;margin-bottom:10px;gap:8px}
+ .apps{gap:10px}
+ .app{min-height:144px;padding:11px 12px;gap:12px}
+ .app-icon{width:42px;height:42px}
+ .app h3{font-size:1.14rem}
+ .app p{font-size:.78rem;margin-top:5px}
+ .accesses{grid-template-columns:1fr;gap:10px}
+ .access{min-height:66px;padding:9px 12px}
+}
+@media(max-width:340px){.apps{grid-template-columns:1fr}.app{min-height:120px}.header p{display:none}}
+@media(prefers-color-scheme:dark){
+ :root{color-scheme:dark;--bg:#16191e;--paper:#23272d;--ink:#f4f4f6;--muted:#c0c5cd;--line:#aab2bd;--divider:#505865;--brand:#85b7f0;--brand-tint:#2e405b}
+ .brand-icon{background:#135aa6}
+ .app{box-shadow:3px 3px 0 #343b46;border-top-color:var(--accent)}
+ .arrow{color:var(--ink)}
+ @media(hover:hover) and (pointer:fine){.app:hover{background:#303742;color:var(--ink)}.access:hover{background:#303742}}
+}
+@media(prefers-reduced-motion:reduce){.app,.access{transition:none}}
+</style>
+</head>
+<body>
+<header class="header">
+ <div class="header-inner">
+  <span class="brand-icon" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+  <div><h1>Bureau généalogique</h1><p>Portail de mes applications</p></div>
+ </div>
+</header>
+<main>
+<section aria-labelledby="group-1">
+ <h2 id="group-1">Rechercher et documenter</h2>
+ <div class="apps"><a class="app" href="https://ikare63.github.io/bureau-genealogique/" style="--accent:#135aa6;--tint:#dcecff">
+    <div class="app-head"><span class="app-icon"><img width="48" height="48" src="data:image/png;base64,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" alt="" decoding="async"></span><span class="arrow" aria-hidden="true">→</span></div>
+    <div class="app-body"><h3>Arboris</h3><p>Arbre généalogique et fiches individuelles</p></div>
+   </a><a class="app" href="https://ikare63.github.io/bureau-genealogique/index2.html" style="--accent:#a0471d;--tint:#f9e3d3">
+    <div class="app-head"><span class="app-icon"><img width="48" height="48" src="data:image/png;base64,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" alt="" decoding="async"></span><span class="arrow" aria-hidden="true">→</span></div>
+    <div class="app-body"><h3>Scriptoria</h3><p>Actes, indexation et transcriptions</p></div>
+   </a><a class="app" href="https://ikare63.github.io/bureau-genealogique/index3.html" style="--accent:#6941b5;--tint:#ebe2fa">
+    <div class="app-head"><span class="app-icon"><img width="48" height="48" src="data:image/png;base64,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" alt="" decoding="async"></span><span class="arrow" aria-hidden="true">→</span></div>
+    <div class="app-body"><h3>Pistoria</h3><p>Enquêtes et pistes de recherche</p></div>
+   </a><a class="app" href="https://ikare63.github.io/aide_archive/Ariane.html" style="--accent:#087c70;--tint:#d5f3ed">
+    <div class="app-head"><span class="app-icon"><span class="monogram" aria-hidden="true">A</span></span><span class="arrow" aria-hidden="true">→</span></div>
+    <div class="app-body"><h3>Ariane</h3><p>Dossiers de recherche aux archives</p></div>
+   </a></div>
+</section>
+<section aria-labelledby="group-2">
+ <h2 id="group-2">Exploiter et préparer</h2>
+ <div class="apps"><a class="app" href="https://ikare63.github.io/chronos/" style="--accent:#8b6009;--tint:#fff0cb">
+    <div class="app-head"><span class="app-icon"><img width="48" height="48" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAAE3UlEQVR4nO3dQW7UQBCF4QriMGyz5BSRWERKLpGzcAmQsstJuBILS5Y1dhyPn+3uevV/KzZ4PPh3dY8DzMOvnz8C2Otb6xNAbgQECQFBQkCQEBAkBAQJAUFCQJAQECQEBAkBQUJAkBAQJAQECQFBQkCQEBAkBAQJAUFCQJAQECQEBAkBQUJAkBAQJAQECQFBQkCQEBAkBAQJAUFCQJAQECQEBAkBQUJAkBAQJAQECQFBQkCQEBAkBAQJAUFCQJAQECTfW5/AHf58vLc+heu8Pj23PoVNHlJ83VOpdKb6z4glDJIEAZUdP5HhvScICD0jIEgICBICgoSAIEkQUP/PQs7T/3tPEBB6luNJ9KD/hyIH6n/2DDIFNGUZU5ZoprIuYRn/rNclfUdZA0InCAiSxAElnfmL8r6XTH+h7EuJLoPNh4DEE2guy1XJcp5b5A4o0chZkfpd5A5orv+bu/8zvEv6gFLfvpH//NMHNNfzLd7zue1jGBCu5BDQfBXo80afn1X29Ss8AkJDVg8Sp/58vI/399vLY6vT+P3333g+rc7hVCYTaH0tGK/ixdZf12D9CpuAFk1v+usbmr6i6/gJ74BuXNlQq5l3PZ+AFleEm1v/mut68yqL48dj/QqngDY6u6E6s2dgFdCWIRRnXuP5kb3HT5gFFE0bKlhP5P1XGeu2X7lDHhEt5lihnvCbQIONcyiOGEWV6wnXgOKqhorXE8YBxfkNUU94BxRnNkQ9A/OA4pyGqGfkH1Ac3RD1TJUIKI5riHpuVAkojmiIeuYKBRRaQ9SzqFZAcU9DX6KeKBhQ7Pp5Wc2fc21RMaCQf+ZKPaOiAYWwllHPVN2Adndw4C7KQNGAxClCQ6OKAR2yBtHQoFxAZ1/jag2VC2jRvi1w2Y3zVK2ADv8AxUJWKKCTPn4Xb6hKQKc+vKncUImALnj0V7Yh/4DaXkX7hswD+uz6nfEB6rNjejfkHNCV9awf2bgh24Cur2f9+K4N2Qa06JpHf6UeMHoG1PxvXNT5UGYYUM/Xqedz28ctoFZbn+2vaNaQVUD91LP+uk4NWQW0qO2W1n5D7RPQebf1Gf+dmc0Q8glokTIA3l4eh/+/bPzF9efQP/OAdpsX0/D7EnrmHNC+W39l3uweRcZDyCSgQ7YUG/sQV7SRxzbIJCDdvU2wog1sA9q+auyeKHf9RtdVzCEgZS3QB4lyBINVzCGguS23+1Fbme2HshxCtt9YuOKk7ctwWL5sJb31G/3sze/68f2GUPqAtm8jDlyzDnyh7NugEktYk4/cRVa09BPoxnyNaPvAZv7qZqtY7oDW5/9la9a6L08j9SpmtYTd3NzdLh+vT8+po5nKPYHQXOJvLLS5iQdJ90ZMIEgICBICgiRrQGYboEj7jjJtopP+Ee+TZU+dI6BS6Uz1n1HWJQydSBBQ2fETGd57goDQMwKChIAgISBICAiSBAH1/yzkPP2/9wQBoWc5nkQP+n8ocqD+Z88gU0DoEEsYJAQECQFBQkCQEBAkBAQJAUFCQJAQECQEBAkBQUJAkBAQJAQECQFBQkCQEBAkBAQJAUFCQJAQECQEBAkBQUJAkBAQJAQECQFBQkCQEBAkBAQJAUFCQJAQECQEBAkBQUJAkBAQJAQECQFBQkCQEBAkBAQJAUFCQJD8B5BgwHniACwGAAAAAElFTkSuQmCC" alt="" decoding="async"></span><span class="arrow" aria-hidden="true">→</span></div>
+    <div class="app-body"><h3>Chronos</h3><p>Calendriers et dates anciennes</p></div>
+   </a><a class="app" href="https://ikare63.github.io/bibliotheca/" style="--accent:#315b45;--tint:#e1f0e5">
+    <div class="app-head"><span class="app-icon"><img width="48" height="48" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAAEPklEQVR4nO3dMY7bRhiGYTnwDdz5AAZ8iS1S7AXS5gYp0roz0qV14Ruk9QVcuPAlfAN3vkOKBRb0DFeW9JFL/sPnqVQJQ+rFT3EgiC/e3N+d4Fa/bb0AahMQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQER2WNAXz6823oJO7XDM/Ny6wXMa87U73//u9VKtrXDYho7DahxnJ72X0yjRkCNkXoqV0yjZECN6WdQIqbq0UyNENDUPofTSMU0RguosVVPAxfTqBHQq9dvf3z/lr/Pej2tUcxSR72qGgGdTqdXr98+vl7qtCY9rTRjpodZQpmAppqzvGBPFza0YD3limmUDKix4HB6KONMRoukUz2aqRECmlokpqdGUVLPSNFMjRbQVHKl6xu6tp5Ri2mMHFDj2uH0eDm7PJ2DRDN1oICmLh9O5+s5YDGNgwbUuGo4iWZqj78H2tb5PtTTENCMpypRT88lbN5DK4+XM+k8xQQ656Eb9ZxhAp3z38f3Dy/+/OufbVeyWyYQEQERERARARGpHdDXz5+2XsICSh9F+buw/uzf3f+xyUouVDqXXu2A+la+fv60q6Rmc9l54lepHVBv26SGz6U3WkC99ZI6YC698QPqzSa11FsdTe27sKXc1oF6TgIiJCAitQMaY0+l9FGU/xK9q12fS5TOpVc7IBuJm6sdUM9G4jMbLaCejcRVjR9Qz0bigmrfhS3FRuLNBEREQERqBzTGnkrpoyj/JXpXuz6XKJ1Lr3ZANhI3Vzugno3EZzZaQD0biasaP6CejcQF1b4LW4qNxJsJiIiAiAiIiICICIiIgIjU2Adq/vx74H+93P8T5ho1AmqM1FO5YholA2rU6ql6MY0RAmrsrafBimkMGFDj+Xsau5jG+AE11ujpUMU0DhdQ47aejlxMY48BLf680sv9+P7tlw09Wz0LPtZ+PXsMaFZ/NldK6nxD69VTIpdemYB66w2qh0pWejr9qWwrs168ub/beg3rWuRZ3Uk9I+XSGz+gWVc9iPnyesZuZdZBA+rdMKgOmEtPQD+5MCPpPPJzjp9cUoZ6pkygebOjSDo9E2he34p6ZplAv/DlwzvpnCEgIi5hRAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQET+B5DAU9k4iXFmAAAAAElFTkSuQmCC" alt="" decoding="async"></span><span class="arrow" aria-hidden="true">→</span></div>
+    <div class="app-body"><h3>Bibliotheca</h3><p>Sources, références et cotes</p></div>
+   </a><a class="app" href="https://ikare63.github.io/aide_archive/Scribe-v3.html" style="--accent:#ab3655;--tint:#f9e0e8">
+    <div class="app-head"><span class="app-icon"><span class="monogram" aria-hidden="true">S</span></span><span class="arrow" aria-hidden="true">→</span></div>
+    <div class="app-body"><h3>Scribe</h3><p>Correspondance avec les archives</p></div>
+   </a><a class="app" href="https://ikare63.github.io/opus/" style="--accent:#533c63;--tint:#eee5f2">
+    <div class="app-head"><span class="app-icon"><img width="48" height="48" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAAER0lEQVR4nO3dMU5cVxTH4esofZoo26BzRRspRSQiuY3SsQAKVuGCBdBFtEiJRJfWG8iOUjzpCRuYDPMf5p1z+b7KsmXpvvGPc988X5gPv3z8NOBQ3229AHoTEBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARARH5fusF/L+ry+utl/C2bm4/b72Ew32o/JGX06fzWNOM6m5h76qe0fZ6iwbU9NUMdbzqogHRRcWAOn4hHku7a68YEI0IiIiAiAiIiICICIiIgIgIiIiAiAiIiICICIiIgIgIiEjFM9HnF2dbL2FLN7dbr+A1TCAiAiIiICICIiIgIgIiIiAiAiIiICIVn0Tv9uXvf3f86Tt/in16zSbQS/WsP9pid14cXb8J9NRSz83t52e/L/ivP/85+Yqe99sfP2+9hONrNoFW68hZf9Huu8rn0DKgdeSsv6OerbTcwq4ur5829JIpN446Wk6g8fXIMX421Cygx+/Sl26+qcfb+BPrt4U9TuT84m7DlTDaTSCqEVBp9W/vBFTXszd51QiogavL67IZCaiop8XUbEhAFb3USsFRJKB+SjVU8cNW7h/e9dOd/U+kVPh8FhOoqwr1jI5Pouc+kdjuQFyzCTT3icRem9ei3wR6yonEDTWbQKv5TiR2HD+jaUDznUhsWs9ouoU5kVhHywk05jqR2Hf8jHYBzXcisfXbxtFxC3u3JxILjp/RbgJNpvXmtRAQEQFtZoLxMwS0le73zisBVVd5/AwBbWKOzWshoFObZvNaCKiu+uNnCOjEZtq8Fv2eRPc9kTjZ5rVoNoHmPpG46jJ+RscJ9FSLE4k//vDT1kt4E80m0KrXicRX1dNo/IymAc13InHVq57RdAvrdSJxjtuyl7ScQGOuE4mrduNntAuo3YnEucfP6LiFNTqR+Kp6lvFz/3D36dff32xFx9dsAs2q4+a1EFAhHX8siYDe0J43ZH3HzxDQW9v/pr7j+BkCOoHdDbUeP0NAp/FSQ2s9TcfPENDJnF+cVXtGdRQCOqnHDU0wfoaATm+yOdTvSfQEzi/O1sfNrcfPMIGOrtd/ROQEdHz7NLQMnu7jZ9QMaIIv4v0bOuAvllIxoL4e//O3S+EwRQPq/urfP9wdsD11vOqiAY2er+Y4NJ3R9norftjKNya409ytaTqLBgFRWd0tjBYERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQET+A1n/HUfb27q+AAAAAElFTkSuQmCC" alt="" decoding="async"></span><span class="arrow" aria-hidden="true">→</span></div>
+    <div class="app-body"><h3>Opus</h3><p>Planning et production éditoriale</p></div>
+   </a></div>
+</section>
+<section aria-labelledby="access-title">
+ <h2 id="access-title">Autres accès</h2>
+ <div class="accesses">
+  <a class="access" href="https://ikare63.github.io/bureau-genealogique/data.html">
+   <span class="app-icon"><img width="40" height="40" alt="" src="data:image/png;base64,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"></span>
+   <div><h3>Mes données</h3><p>Accéder aux sauvegardes privées</p></div><span class="arrow" aria-hidden="true">→</span>
+  </a>
+  <a class="access" href="https://visagesdelagrandeguerre.neocities.org/">
+   <span class="app-icon"><span class="monogram" aria-hidden="true">14–18</span></span>
+   <div><h3>Visages de la Grande Guerre</h3><p>Tableau d’honneur du Roannais</p></div><span class="arrow" aria-hidden="true">→</span>
+  </a>
+ </div>
+</section>
+</main>
+</body>
+</html>
