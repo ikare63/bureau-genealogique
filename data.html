@@ -164,7 +164,7 @@ html[data-theme="dark"] {
   <section class="grid" id="cards"></section>
 
   <div class="notice">
-    Le jeton GitHub n’est conservé que dans <strong>sessionStorage</strong>. Cette page essaie de réutiliser le même jeton de session que Scriptoria, Arboris, Pistoria, Ariane et Scribe.
+    Le jeton GitHub n’est conservé que dans <strong>sessionStorage</strong>. Cette page essaie de réutiliser le même jeton de session que Scriptoria, Arboris, Pistoria, Ariane, Scribe et Opus.
   </div>
 </main>
 
@@ -197,7 +197,8 @@ const FILES=[
   {name:'Scriptoria',file:'scriptoria.json',emoji:'📜'},
   {name:'Pistoria',file:'pistoria.json',emoji:'🧭'},
   {name:'Ariane',file:'ariane.json',emoji:'🧵'},
-  {name:'Scribe',file:'scribe.json',emoji:'✍️'}
+  {name:'Scribe',file:'scribe.json',emoji:'✍️'},
+  {name:'Opus',file:'opus.json',emoji:'📝'}
 ];
 const $=s=>document.querySelector(s);
 const state=new Map();
@@ -255,7 +256,7 @@ function render(){
   $('#cards').innerHTML=FILES.map(item=>{
     const s=state.get(item.file)||{};
     const cls=s.error?'bad':s.loaded?'ok':'';
-    const label=s.error?'Erreur':s.loaded?'Disponible':'Chargement…';
+    const label=s.message==='github-404'&&item.file==='opus.json'?'Non créée':s.error?'Erreur':s.loaded?'Disponible':'Chargement…';
     return `<article class="card">
       <div class="card-top">
         <div class="app-name"><span class="emoji">${item.emoji}</span><div><h3>${item.name}</h3><div class="filename">${item.file}</div></div></div>
@@ -291,7 +292,7 @@ async function refresh(){
     catch(error){state.set(item.file,{loaded:false,error:true,message:String(error.message||error)});}
     render();
   }));
-  if(ok===FILES.length)setRepoStatus('ok','5 sauvegardes disponibles');
+  if(ok===FILES.length)setRepoStatus('ok',FILES.length+' sauvegardes disponibles');
   else if(ok>0)setRepoStatus('warn',`${ok}/${FILES.length} disponibles`);
   else{
     setRepoStatus('bad','Connexion impossible');
@@ -315,9 +316,9 @@ async function downloadFile(file,silent=false){
 }
 async function downloadAll(){
   if(!getToken()){openTokenModal();return;}
-  toast('Téléchargement des 5 sauvegardes…');
-  for(const item of FILES){await downloadFile(item.file,true);await new Promise(r=>setTimeout(r,250));}
-  toast('Les 5 téléchargements ont été lancés.');
+  toast('Téléchargement des sauvegardes disponibles…');
+  for(const item of FILES.filter(item=>state.get(item.file)?.loaded)){await downloadFile(item.file,true);await new Promise(r=>setTimeout(r,250));}
+  toast('Téléchargements disponibles lancés.');
 }
 function openFileOnGithub(file){window.open(`https://github.com/${OWNER}/${REPO}/blob/${BRANCH}/${encodeURIComponent(file)}`,'_blank','noopener');}
 function openTokenModal(){$('#tokenInput').value='';$('#tokenModal').classList.add('open');$('#tokenModal').setAttribute('aria-hidden','false');setTimeout(()=>$('#tokenInput').focus(),30);}

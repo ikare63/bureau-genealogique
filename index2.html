@@ -1804,6 +1804,7 @@ html[data-theme="dark"]{--green:#f2a979;--green2:var(--nb-tint);--warning:#f2cc7
 <button type="button" data-action="collapse-save-reminder">Réduire</button><button type="button" data-action="later-save-reminder">Plus tard</button></div></div>
 <button id="saveReminderCollapsed" class="save-reminder-collapsed" type="button" data-action="expand-save-reminder"><span class="wide-label">Sauvegarde recommandée</span><span class="small-label">Sauvegarde</span></button>
 
+<script src="github-sync.js?v=1"></script>
 <script>
 (() => {
 'use strict';
@@ -1969,9 +1970,7 @@ function storageSizeBytes(value){try{return new Blob([value]).size}catch{return 
 function readGithubMeta(){try{return JSON.parse(localStorage.getItem(GITHUB_META_KEY)||'{}')}catch{return{}}}
 function writeGithubMeta(patch){const next={...readGithubMeta(),...patch};localStorage.setItem(GITHUB_META_KEY,JSON.stringify(next));refreshGithubSyncStatus();return next}
 function todayISO(){return new Date().toISOString().slice(0,10)}
-function markGithubDirty(){const meta=readGithubMeta();writeGithubMeta({dirty:true,lastLocalChange:state.metadata?.updatedAt||now(),lastSyncDate:meta.lastSyncDate||''})}
-function getGithubToken(){return sessionStorage.getItem(GITHUB_TOKEN_SESSION_KEY)||sessionStorage.getItem('bureau-genealogique-github-token-v1')||sessionStorage.getItem('ecosystem-github-token-v1')||''}
-function setGithubToken(token){if(token){sessionStorage.setItem(GITHUB_TOKEN_SESSION_KEY,token);sessionStorage.setItem('bureau-genealogique-github-token-v1',token)}else{sessionStorage.removeItem(GITHUB_TOKEN_SESSION_KEY);sessionStorage.removeItem('bureau-genealogique-github-token-v1')}}
+function markGithubDirty(){bgSync?.mark();const meta=readGithubMeta();writeGithubMeta({dirty:true,lastLocalChange:state.metadata?.updatedAt||now(),lastSyncDate:meta.lastSyncDate||''})}
 function detectGithubContext(){
  const saved=readGithubMeta();
  const m=location.hostname.match(/^([^.]+)\.github\.io$/i);
@@ -1983,42 +1982,13 @@ function detectGithubContext(){
   path:saved.path||REPO_DATA_FILE
  };
 }
-function refreshGithubSyncStatus(){
+function refreshGithubSyncStatus(){if(bgSync){bgSync.refresh();return;}
  const b=document.querySelector('.github-sync-btn');if(!b)return;
  const meta=readGithubMeta();
  const current=meta.lastSyncDate===todayISO()&&!meta.dirty;
  b.dataset.syncState=!navigator.onLine?'offline':current?'ok':meta.dirty?'dirty':'dirty';
  const title=!navigator.onLine?'GitHub — hors connexion':current?`GitHub synchronisé aujourd’hui${meta.lastSyncAt?' · '+new Date(meta.lastSyncAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''}`:'GitHub — sauvegarde scriptoria.json à effectuer';
  b.title=title;b.setAttribute('aria-label',title);
-}
-async function textToBase64(text){
- return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]||'');r.onerror=()=>reject(r.error);r.readAsDataURL(new Blob([text],{type:'application/json;charset=utf-8'}))});
-}
-function base64ToText(b64){
- const bin=atob((b64||'').replace(/\n/g,'')),bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);return new TextDecoder().decode(bytes);
-}
-async function githubApi(url,options={}){
- const token=getGithubToken();if(!token)throw new Error('Aucun jeton GitHub fourni.');
- const headers=new Headers(options.headers||{});if(!headers.has('Accept'))headers.set('Accept','application/vnd.github+json');headers.set('Authorization',`Bearer ${token}`);headers.set('X-GitHub-Api-Version','2022-11-28');
- const res=await fetch(url,{...options,headers});
- if(res.status===401||res.status===403)throw new Error('Jeton GitHub refusé ou permission Contents insuffisante.');
- return res;
-}
-async function readGithubRepoDocument(cfg){
- const api=`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${cfg.path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(cfg.branch)}`;
- const metaRes=await githubApi(api,{headers:{Accept:'application/vnd.github.object+json'}});
- if(metaRes.status===404)return{sha:'',doc:null};
- if(!metaRes.ok)throw new Error(`Lecture GitHub impossible (${metaRes.status}).`);
- const info=await metaRes.json();if(info.type!=='file'||!info.sha)throw new Error('Le chemin GitHub ne correspond pas à un fichier de sauvegarde.');
- let text='';
- if(info.content)text=base64ToText(info.content);
- else{
-  const rawRes=await githubApi(api,{headers:{Accept:'application/vnd.github.raw+json'}});
-  if(!rawRes.ok)throw new Error(`Lecture de scriptoria.json impossible (${rawRes.status}).`);
-  text=await rawRes.text();
- }
- let doc={};try{doc=JSON.parse(text)}catch{throw new Error('Le scriptoria.json présent sur GitHub est illisible.');}
- return{sha:info.sha||'',doc};
 }
 function extractScriptoriaStateFromRepo(doc){
  // Format courant : scriptoria.json contient directement l'état Scriptoria.
@@ -2028,54 +1998,7 @@ function extractScriptoriaStateFromRepo(doc){
  if(doc?.data&&Array.isArray(doc.data.records)&&Array.isArray(doc.data.people))return doc.data;
  return null;
 }
-async function loadGithubState(remoteState,cfg,remoteSha=''){
- await backupText();
- const previousState=state;
- try{
-  state=migrate(remoteState);state.metadata=state.metadata||{};state.metadata.lastGithubSyncAt=now();
-  await persistStateToIndexedDB(JSON.stringify(compactValueForStorage(state)));
- }catch(error){state=previousState;throw error;}
- writeGithubMeta({owner:cfg.owner,repo:cfg.repo,branch:cfg.branch,path:cfg.path,dirty:false,lastSyncAt:state.metadata.lastGithubSyncAt,lastSyncDate:todayISO(),lastRemoteSha:remoteSha});
- renderNav();renderMain();indicator('Restauré depuis GitHub');toast('La version GitHub de Scriptoria a été chargée.');refreshStorageInfo();return true;
-}
-async function githubSyncCurrentState(options={}){
- if(!navigator.onLine)throw new Error('Connexion Internet indisponible.');
- const cfg={...detectGithubContext(),...(options.config||{})};
- if(!cfg.owner||!cfg.repo)throw new Error('Dépôt GitHub non renseigné.');
- const b=document.querySelector('.github-sync-btn');if(b)b.dataset.syncState='busy';
- const remote=await readGithubRepoDocument(cfg),remoteState=extractScriptoriaStateFromRepo(remote.doc);
- if(remote.sha&&!remoteState)throw new Error('Le fichier distant n’est pas une sauvegarde Scriptoria valide. Aucune écriture effectuée.');
- if(options.mode==='restore'){
-  if(!remoteState)throw new Error('Aucune sauvegarde Scriptoria trouvée sur GitHub.');
-  if(!(remoteState.records.length+remoteState.people.length+(remoteState.families?.length||0)))throw new Error('La sauvegarde distante est vide. Restauration annulée.');
-  if(!confirm(`Récupérer la sauvegarde GitHub sur cet appareil ?\n${remoteState.records.length} actes, ${remoteState.people.length} personnes.\nUne sauvegarde locale de l’état actuel sera créée. Le dépôt GitHub ne sera pas modifié.`)){refreshGithubSyncStatus();return false;}
-  return loadGithubState(remoteState,cfg,remote.sha);
- }
- const localTime=stateFreshness(state),remoteTime=stateFreshness(remoteState||{});
- const localHasData=(state.records?.length||0)+(state.people?.length||0)+(state.families?.length||0)>0;
- const remoteHasData=!!remoteState&&((remoteState.records?.length||0)+(remoteState.people?.length||0)+(remoteState.families?.length||0)>0);
- if(remoteHasData&&(!localHasData||remoteTime>localTime)){
-  const msg=!localHasData?'Une sauvegarde Scriptoria existe déjà dans ce dépôt GitHub. La charger sur cet appareil ?':`La version GitHub semble plus récente (${new Date(remoteTime).toLocaleString('fr-FR')}) que la copie locale (${new Date(localTime).toLocaleString('fr-FR')}).\n\nOK : charger GitHub.\nAnnuler : ne rien écraser.`;
-  if(confirm(msg))return loadGithubState(remoteState,cfg,remote.sha);
-  refreshGithubSyncStatus();toast('Aucune version n’a été écrasée.');return false;
- }
- if(remote.sha&&!confirm('Envoyer la copie de cet appareil vers GitHub et remplacer la sauvegarde distante ?')){refreshGithubSyncStatus();return false;}
- const syncAt=now(),payload=clone(state);payload.metadata=payload.metadata||{};payload.metadata.lastGithubSyncAt=syncAt;
- // Un dépôt "data", un fichier par application : Scriptoria écrit directement son état complet.
- const json=JSON.stringify(payload,null,2),content=await textToBase64(json);
- const api=`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${cfg.path.split('/').map(encodeURIComponent).join('/')}`;
- const body={message:`Scriptoria — sauvegarde ${todayISO()}`,content,branch:cfg.branch};if(remote.sha)body.sha=remote.sha;
- const res=await githubApi(api,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(!res.ok){let detail='';try{detail=(await res.json())?.message||''}catch{}throw new Error(detail||`Écriture GitHub impossible (${res.status}).`)}
- const result=await res.json();state.metadata.lastGithubSyncAt=syncAt;
- writeGithubMeta({owner:cfg.owner,repo:cfg.repo,branch:cfg.branch,path:cfg.path,dirty:false,lastSyncAt:syncAt,lastSyncDate:todayISO(),lastCommitSha:result.commit?.sha||''});
- localStorage.setItem(SCRIPTORIA_EXPORT_COUNT_KEY,'0');updateScriptoriaExportAlert();await persistStateToIndexedDB(JSON.stringify(compactValueForStorage(state)));
- indicator(`Enregistré · GitHub ${new Date(syncAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}`);if(!options.silent)toast('Scriptoria sauvegardé dans data/scriptoria.json.');refreshStorageInfo();return true;
-}
-function openGithubSyncModal(){
- const cfg=detectGithubContext(),hasToken=!!getGithubToken();
- openModal('Synchroniser avec GitHub',`<form id="githubSyncForm"><div class="github-sync-help">Scriptoria travaille dans IndexedDB et synchronise son état complet dans <code>ikare63/data/${esc(cfg.path)}</code>. Le dépôt <code>data</code> doit rester privé. Le jeton GitHub n’est conservé que pendant cette session du navigateur.</div><div class="form-grid"><div class="field"><label>Propriétaire</label><input name="owner" value="${esc(cfg.owner)}" required></div><div class="field"><label>Dépôt</label><input name="repo" value="${esc(cfg.repo)}" required></div><div class="field"><label>Branche</label><input name="branch" value="${esc(cfg.branch)}" required></div><div class="field"><label>Chemin du JSON</label><input name="path" value="${esc(cfg.path)}" required></div><div class="field wide"><label>Jeton GitHub à portée fine</label><input type="password" name="token" value="" ${hasToken?'placeholder="Jeton déjà chargé pour cette session"':'required placeholder="github_pat_…"'} autocomplete="off"><span class="help">Permission minimale : Contents — Read and write, uniquement pour ce dépôt.</span></div></div><div class="toolbar"><button class="primary" type="submit" name="githubMode" value="restore">Récupérer depuis GitHub</button><button type="submit" name="githubMode" value="sync">Synchroniser maintenant</button><button type="button" data-close-modal>Annuler</button></div></form>`);
-}
+function openGithubSyncModal(){if(bgSync)bgSync.open();else alert("Module GitHub indisponible : recharger la page.");}
 function saveState(immediate=false,dataChanged=true){
  indicator('Enregistrement en cours');clearTimeout(saveTimer);
  const run=async()=>{
@@ -2086,9 +2009,10 @@ function saveState(immediate=false,dataChanged=true){
    const size=(storageSizeBytes(serialized)/1024/1024).toFixed(2);
    indicator(`Enregistré localement · ${size} Mo`);
    if(dataChanged){markGithubDirty();reminderSnoozedUntil=0;updateSaveReminder()}
-  }catch(error){console.error('Sauvegarde IndexedDB',error);indicator('Erreur de sauvegarde',true);toast(`Sauvegarde impossible : ${error?.message||'cause inconnue'}`)}
+   return true;
+  }catch(error){console.error('Sauvegarde IndexedDB',error);indicator('Erreur de sauvegarde',true);toast(`Sauvegarde impossible : ${error?.message||'cause inconnue'}`);return false;}
  };
- immediate?run():saveTimer=setTimeout(run,180);
+ return immediate?run():saveTimer=setTimeout(run,180);
 }
 function externalBackupCurrent(){
  const u=Date.parse(state.metadata.updatedAt||0)||0,j=Date.parse(state.metadata.lastJsonExportAt||0)||0,g=Date.parse(readGithubMeta().lastSyncAt||0)||0;
@@ -8570,17 +8494,6 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target;
- if(f.id==='githubSyncForm'){
-  try{
-   const fd=new FormData(f),token=safe(fd.get('token')).trim();if(token)setGithubToken(token);
-   const config={owner:safe(fd.get('owner')).trim(),repo:safe(fd.get('repo')).trim(),branch:safe(fd.get('branch')).trim()||'main',path:safe(fd.get('path')).trim()||REPO_DATA_FILE};
-   writeGithubMeta(config);
-   const mode=e.submitter?.value==='sync'?'sync':'restore';
-   const buttons=[...f.querySelectorAll('button[type="submit"]')];buttons.forEach(b=>b.disabled=true);
-   try{if(await githubSyncCurrentState({config,mode}))closeModal()}finally{buttons.forEach(b=>b.disabled=false)}
-  }catch(err){console.error(err);const b=document.querySelector('.github-sync-btn');if(b)b.dataset.syncState='error';toast(`GitHub : ${err.message}`,5500)}
-  return;
- }
  if(f.id==='yearNoteForm'){const year=f.dataset.year,fd=new FormData(f);state.settings.registerYearNotes=state.settings.registerYearNotes||{};state.settings.registerYearNotes[year]={note:safe(fd.get('note')),status:safe(fd.get('status'))||'observée',complete:fd.get('complete')==='on'};saveState(true);closeModal();renderMain();toast(`Année ${year} mise à jour`);return}
  try{
   if(f.id==='recordStep1'){const o=formDataObject(f);const reg=byId(state.registers,o.registerId);o.commune=o.commune||inferRegisterLocation(reg);o.registerPeriod=o.registerPeriod||inferRegisterPeriod(reg);if(!o.recordNumber)o.recordNumber=nextRecordNumber(o.registerId);if(!o.date)o.date=lastRecordDate(o.registerId);const fields={};if(o.type==='baptisme')fields.baptismDate=o.date;if(o.type==='sepulture')fields.burialDate=o.date;openRecordFullForm({...o,fields})}
@@ -9353,10 +9266,11 @@ function rebuildEntitiesFromExistingRecords(){
  if(removed||technicalDuplicatesRemoved)saveState(true);
 }
 async function init(){
+ let storageReady=false;
  try{
   await initDB();
   await migrateLegacyLocalBackup();
-  const source=await bootstrapStateSources();
+  const source=await bootstrapStateSources();storageReady=true;
   if(source==='ancien localStorage')toast('Migration réussie : Scriptoria travaille maintenant dans IndexedDB.');
   else if(source==='scriptoria.json')toast('Scriptoria initialisé depuis scriptoria.json.');
  }catch(e){console.error(e);toast(`Initialisation du stockage impossible : ${e.message}`)}
@@ -9365,7 +9279,7 @@ async function init(){
  currentTab=state.settings.lastTab==='pages'?'registers':(state.settings.lastTab||'dashboard');
  renderNav();renderMain();
  // IndexedDB est désormais la copie de travail ; localStorage ne contient plus la base Scriptoria.
- saveState(true,false);
+ storageReady=(await saveState(true,false))&&storageReady;
  refreshGithubSyncStatus();
  if(currentTab==='registers'&&currentSectionView('registers')==='pages')loadThumbs();
  if(navigator.storage?.estimate){const est=await navigator.storage.estimate();if(est.quota&&est.usage/est.quota>.85)toast('Attention : le stockage du navigateur est presque plein')}
@@ -9376,7 +9290,21 @@ async function init(){
   currentTab='people'; state.settings.lastTab='people'; renderNav(); renderMain();
   setTimeout(()=>{const input=document.querySelector('[name="peopleSearch"]');if(input){input.value=ecoSearch;input.dispatchEvent(new Event('input',{bubbles:true}))}},80);
  }
+ if(storageReady)bgSync?.start();
 }
+
+// Moteur commun : état propre à l'application, transport et conflits partagés.
+var bgSync=window.BGSync?.create({
+ id:'scriptoria',name:'Scriptoria',button:'.github-sync-btn',config:()=>detectGithubContext(),
+ snapshot:()=>JSON.stringify(compactValueForStorage(state)),validate:d=>extractScriptoriaStateFromRepo(d),nonempty:d=>!!(d.records?.length||d.people?.length||d.families?.length),
+ flush:async text=>{await persistStateToIndexedDB(text)},
+ apply:async (doc,before)=>{clearTimeout(saveTimer);const prior=state;
+ try{state=migrate(doc);const txt=JSON.stringify(compactValueForStorage(state));await persistStateToIndexedDB(txt);applyTheme(state.settings?.theme||"light");renderNav();renderMain();refreshStorageInfo();return txt}
+ catch(e){state=prior;throw e}},
+ hasEditor:()=>document.getElementById("modal")?.classList.contains("open")||exportInProgress,
+ onSync:({config,sha,commit,at,dirty})=>{writeGithubMeta({...config,dirty,lastSyncAt:at,lastSyncDate:at.slice(0,10),lastRemoteSha:sha,lastCommitSha:commit});if(!dirty){localStorage.setItem(SCRIPTORIA_EXPORT_COUNT_KEY,"0");updateScriptoriaExportAlert();indicator("Enregistré · GitHub");}refreshStorageInfo();}
+});
+
 const observer=new MutationObserver(()=>{if(currentTab==='registers'&&currentSectionView('registers')==='pages')loadThumbs()});
 observer.observe(document.getElementById('main'),{childList:true});
 init();
