@@ -1804,7 +1804,7 @@ html[data-theme="dark"]{--green:#f2a979;--green2:var(--nb-tint);--warning:#f2cc7
 <button type="button" data-action="collapse-save-reminder">Réduire</button><button type="button" data-action="later-save-reminder">Plus tard</button></div></div>
 <button id="saveReminderCollapsed" class="save-reminder-collapsed" type="button" data-action="expand-save-reminder"><span class="wide-label">Sauvegarde recommandée</span><span class="small-label">Sauvegarde</span></button>
 
-<script src="github-sync.js?v=1"></script>
+<script src="github-sync.js?v=scriptoria-1.1"></script>
 <script>
 (() => {
 'use strict';
@@ -1840,6 +1840,7 @@ const DEFAULT_STATE=()=>({
 let state=loadState();
 let db=null;
 let saveTimer=null;
+let scriptoriaStorageReady=false, scriptoriaInitPhase="loading", scriptoriaInitError="", scriptoriaSyncError="";
 let currentTab=state.settings.lastTab==='pages'?'registers':(state.settings.lastTab||'dashboard');
 let modalReturnFocus=null;
 const FOCUSABLE_SEL='a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -1850,6 +1851,9 @@ let reminderSnoozedUntil=0;
 const SCRIPTORIA_EXPORT_COUNT_KEY='scriptoria_records_since_export';
 function scriptoriaExportCount(){return +(localStorage.getItem(SCRIPTORIA_EXPORT_COUNT_KEY)||0)}
 function updateScriptoriaExportAlert(){const on=scriptoriaExportCount()>=5;document.querySelectorAll('[data-action="export-json"]').forEach(b=>{b.classList.toggle('export-alert',on);b.title=on?'Exporter — au moins 5 actes ajoutés ou modifiés':'Exporter';b.setAttribute('aria-label',b.title)})}
+// Compatibilité des anciens rappels : la bannière a été retirée, seul le compteur d’export subsiste.
+function updateSaveReminder(){updateScriptoriaExportAlert()}
+function hideSaveReminder(){updateScriptoriaExportAlert()}
 function markScriptoriaRecordChange(amount=1){localStorage.setItem(SCRIPTORIA_EXPORT_COUNT_KEY,String(scriptoriaExportCount()+amount));updateScriptoriaExportAlert()}
 
 function now(){return new Date().toISOString()}
@@ -1998,8 +2002,14 @@ function extractScriptoriaStateFromRepo(doc){
  if(doc?.data&&Array.isArray(doc.data.records)&&Array.isArray(doc.data.people))return doc.data;
  return null;
 }
-function openGithubSyncModal(){if(bgSync)bgSync.open();else alert("Module GitHub indisponible : recharger la page.");}
+function openGithubSyncModal(){
+ if(scriptoriaInitPhase==='error'){alert('Synchronisation désactivée : '+scriptoriaInitError+'\nAucun envoi GitHub effectué. Ne pas effacer les données du navigateur.');return}
+ if(scriptoriaInitPhase!=='ready'){alert('Chargement local en cours. Si cela persiste, fermer les autres onglets Scriptoria et recharger.');return}
+ if(scriptoriaSyncError){alert("GitHub indisponible : "+scriptoriaSyncError+"\nLes données locales restent utilisables.");return}
+ if(bgSync)bgSync.open();else alert("Module GitHub indisponible : recharger la page.");
+}
 function saveState(immediate=false,dataChanged=true){
+ if(!scriptoriaStorageReady)return immediate?Promise.resolve(false):undefined;
  indicator('Enregistrement en cours');clearTimeout(saveTimer);
  const run=async()=>{
   if(dataChanged)state.metadata.updatedAt=now();
@@ -2008,7 +2018,7 @@ function saveState(immediate=false,dataChanged=true){
    await persistStateToIndexedDB(serialized);
    const size=(storageSizeBytes(serialized)/1024/1024).toFixed(2);
    indicator(`Enregistré localement · ${size} Mo`);
-   if(dataChanged){markGithubDirty();reminderSnoozedUntil=0;updateSaveReminder()}
+   if(dataChanged){try{markGithubDirty();reminderSnoozedUntil=0;updateSaveReminder()}catch(e){console.warn('Indicateur de synchronisation',e);toast('Données locales enregistrées, état GitHub à vérifier.')}}
    return true;
   }catch(error){console.error('Sauvegarde IndexedDB',error);indicator('Erreur de sauvegarde',true);toast(`Sauvegarde impossible : ${error?.message||'cause inconnue'}`);return false;}
  };
@@ -6727,13 +6737,15 @@ async function initDB(){
    if(!d.objectStoreNames.contains(FILE_STORE))d.createObjectStore(FILE_STORE,{keyPath:'id'});
    if(!d.objectStoreNames.contains(BACKUP_STORE))d.createObjectStore(BACKUP_STORE,{keyPath:'id'});
   };
-  req.onsuccess=()=>{db=req.result;resolve(db)};
+  let blocked=false;
+  req.onblocked=()=>{blocked=true;reject(new Error('IndexedDB bloqué par un autre onglet Scriptoria. Fermer les autres onglets et recharger.'))};
+  req.onsuccess=()=>{if(blocked){req.result.close();return}db=req.result;resolve(db)};
   req.onerror=()=>reject(req.error);
  });
 }
 async function idbBackupPut(obj){
  if(!db)await initDB();
- return new Promise((resolve,reject)=>{const tx=db.transaction(BACKUP_STORE,'readwrite');tx.objectStore(BACKUP_STORE).put(obj);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)});
+ return new Promise((resolve,reject)=>{const tx=db.transaction(BACKUP_STORE,'readwrite');tx.objectStore(BACKUP_STORE).put(obj);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Écriture IndexedDB annulée'))});
 }
 async function idbBackupGet(id){
  if(!db)await initDB();
@@ -6776,7 +6788,12 @@ async function fetchRepoDataJson(){
 async function bootstrapStateSources(){
  const legacyRaw=localStorage.getItem(LS_KEY);
  let legacy=null;if(legacyRaw){try{legacy=migrate(JSON.parse(legacyRaw))}catch(e){console.warn('Ancien scriptoria-data illisible',e)}}
- const saved=await idbBackupGet(PRIMARY_STATE_ID).catch(()=>null);let idbState=null;if(saved?.payload){try{idbState=migrate(JSON.parse(saved.payload))}catch(e){console.warn('État IndexedDB illisible',e)}}
+ const saved=await idbBackupGet(PRIMARY_STATE_ID);let idbState=null;
+ if(saved){
+  try{const parsed=JSON.parse(saved.payload);if(!extractScriptoriaStateFromRepo(parsed))throw new Error('Structure non reconnue');idbState=migrate(extractScriptoriaStateFromRepo(parsed))}
+  catch(e){throw new Error('Copie IndexedDB illisible ; aucune réinitialisation automatique.')}
+ }
+ if(legacyRaw&&!legacy&&!idbState)throw new Error('Ancienne copie locale illisible ; aucune réinitialisation automatique.');
  const repoState=await fetchRepoDataJson();
  const candidates=[legacy&&{source:'ancien localStorage',state:legacy,priority:2},idbState&&{source:'IndexedDB',state:idbState,priority:3},repoState&&{source:'scriptoria.json',state:repoState,priority:1}].filter(Boolean);
  if(candidates.length){candidates.sort((a,b)=>(stateFreshness(b.state)-stateFreshness(a.state))||(b.priority-a.priority));state=migrate(candidates[0].state)}
@@ -6795,7 +6812,8 @@ async function bootstrapStateSources(){
 async function migrateLegacyLocalBackup(){
  const raw=localStorage.getItem(BACKUP_KEY);
  if(!raw)return;
- try{JSON.parse(raw);await idbBackupPut({id:LATEST_BACKUP_ID,createdAt:now(),payload:raw})}catch(e){console.warn('Ancienne sauvegarde locale illisible',e)}
+ try{JSON.parse(raw)}catch(e){console.warn('Ancienne sauvegarde locale illisible, conservée',e);return}
+ await idbBackupPut({id:LATEST_BACKUP_ID,createdAt:now(),payload:raw});
  try{localStorage.removeItem(BACKUP_KEY)}catch(e){}
 }
 async function idbPut(obj){
@@ -7964,7 +7982,7 @@ function renderSettings(){
   <button data-action="remove-demo">Supprimer les données de démonstration</button><button data-action="restore-backup">Restaurer la dernière sauvegarde</button>
   <button class="danger" data-action="delete-all">Supprimer toutes les données</button>
  </div>
- <div class="card"><strong>Version de l’application</strong><div>${APP_VERSION}</div><div class="small muted">Structure des données : ${esc(state.version)}</div></div>
+ <div class="card"><strong>Version de l’application</strong><div>${APP_VERSION} · synchronisation 1.1</div><div class="small muted">Structure des données : ${esc(state.version)}</div></div>
  </section>`;
 }
 async function refreshStorageInfo(){
@@ -9266,32 +9284,46 @@ function rebuildEntitiesFromExistingRecords(){
  if(removed||technicalDuplicatesRemoved)saveState(true);
 }
 async function init(){
- let storageReady=false;
  try{
   await initDB();
   await migrateLegacyLocalBackup();
-  const source=await bootstrapStateSources();storageReady=true;
+  const source=await bootstrapStateSources();scriptoriaStorageReady=true;
   if(source==='ancien localStorage')toast('Migration réussie : Scriptoria travaille maintenant dans IndexedDB.');
   else if(source==='scriptoria.json')toast('Scriptoria initialisé depuis scriptoria.json.');
- }catch(e){console.error(e);toast(`Initialisation du stockage impossible : ${e.message}`)}
- applyTheme(state.settings?.theme||'light');
- rebuildEntitiesFromExistingRecords();
- currentTab=state.settings.lastTab==='pages'?'registers':(state.settings.lastTab||'dashboard');
- renderNav();renderMain();
- // IndexedDB est désormais la copie de travail ; localStorage ne contient plus la base Scriptoria.
- storageReady=(await saveState(true,false))&&storageReady;
- refreshGithubSyncStatus();
- if(currentTab==='registers'&&currentSectionView('registers')==='pages')loadThumbs();
- if(navigator.storage?.estimate){const est=await navigator.storage.estimate();if(est.quota&&est.usage/est.quota>.85)toast('Attention : le stockage du navigateur est presque plein')}
- updateSaveReminder();
- // Écosystème V2 : une recherche universelle peut ouvrir directement l'onglet Individus.
- const ecoSearch=new URLSearchParams(location.search).get('search');
- if(ecoSearch){
-  currentTab='people'; state.settings.lastTab='people'; renderNav(); renderMain();
-  setTimeout(()=>{const input=document.querySelector('[name="peopleSearch"]');if(input){input.value=ecoSearch;input.dispatchEvent(new Event('input',{bubbles:true}))}},80);
+  applyTheme(state.settings?.theme||'light');
+  rebuildEntitiesFromExistingRecords();
+  currentTab=state.settings.lastTab==='pages'?'registers':(state.settings.lastTab||'dashboard');
+  renderNav();renderMain();
+  if(!await saveState(true,false))throw new Error('Enregistrement local non confirmé.');
+  // Le démarrage de GitHub dépend uniquement du stockage local vérifié,
+  // jamais d’un rappel d’export, de l’estimation du quota ou des miniatures.
+  scriptoriaInitPhase='ready';
+ }catch(e){
+  scriptoriaStorageReady=false;scriptoriaInitPhase='error';scriptoriaInitError=e?.message||String(e);
+  console.error('Initialisation Scriptoria',e);indicator('Stockage local non confirmé',true);
+  toast('Initialisation impossible : '+scriptoriaInitError);
+  const b=document.querySelector('.github-sync-btn');
+  if(b){b.dataset.syncState='error';b.title='GitHub indisponible : '+scriptoriaInitError;b.setAttribute('aria-label',b.title)}
+  return;
  }
- if(storageReady)bgSync?.start();
+ try{if(bgSync)bgSync.start();refreshGithubSyncStatus()}catch(e){scriptoriaSyncError=e?.message||String(e);console.error('Démarrage GitHub',e);toast('GitHub indisponible : '+scriptoriaSyncError)}
+ // Les opérations d’interface facultatives ne bloquent plus GitHub.
+ try{updateSaveReminder()}catch(e){console.warn('Rappel d’export',e)}
+ try{
+  if(currentTab==='registers'&&currentSectionView('registers')==='pages')await loadThumbs();
+ }catch(e){console.warn('Miniatures',e)}
+ try{
+  if(navigator.storage?.estimate){const est=await navigator.storage.estimate();if(est.quota&&est.usage/est.quota>.85)toast('Attention : le stockage du navigateur est presque plein')}
+ }catch(e){console.warn('Estimation du stockage',e)}
+ try{
+  const ecoSearch=new URLSearchParams(location.search).get('search');
+  if(ecoSearch){
+   currentTab='people';state.settings.lastTab='people';renderNav();renderMain();
+   setTimeout(()=>{const input=document.querySelector('[name="peopleSearch"]');if(input){input.value=ecoSearch;input.dispatchEvent(new Event('input',{bubbles:true}))}},80);
+  }
+ }catch(e){console.warn('Recherche universelle',e)}
 }
+
 
 // Moteur commun : état propre à l'application, transport et conflits partagés.
 var bgSync=window.BGSync?.create({
